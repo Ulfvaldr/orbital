@@ -7,6 +7,7 @@ import os
 import sqlite3
 from usage import usage_payload
 from operations import summarize_operations
+from graph import summarize_graph
 import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -185,6 +186,8 @@ def model():
 
 def payload(path, period="all", operations_days=14):
     fleet = model()
+    if path == "/api/graph":
+        return summarize_graph(rows("tasks"), rows("task_links"), source_available=os.path.isfile(db_path()))
     if path == "/api/operations":
         available = os.path.isfile(db_path())
         return summarize_operations(rows("tasks"), rows("task_runs"), days=operations_days, source_available=available)
@@ -230,7 +233,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers(); self.wfile.write(raw); return
-        if path in ("/", "/index.html", "/stats.html", "/operations.html"): return super().do_GET()
+        if path in ("/", "/index.html", "/stats.html", "/operations.html", "/graph.html"): return super().do_GET()
         self.send_error(404)
     def do_POST(self): self.send_error(501, "Orbital is read-only")
     do_PUT = do_POST; do_PATCH = do_POST; do_DELETE = do_POST
