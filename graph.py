@@ -1,10 +1,17 @@
 """A bounded, truthful read-only graph of Hermes task ownership and recorded links."""
 
+from datetime import datetime, timezone
+import time
+
 AGENTS = ("Odin", "Bao", "Brokkr", "Veritas")
 ROLES = {"Odin": "orchestrator", "Bao": "researcher", "Brokkr": "implementer", "Veritas": "reviewer"}
 COLORS = {"Odin": "#f2c14e", "Bao": "#55d6be", "Brokkr": "#60a5fa", "Veritas": "#c084fc"}
 MAX_TASKS = 80
 MAX_EDGES = 300
+RECENT_SECONDS = 15 * 60
+RUNNING_STATES = frozenset({"running", "in_progress", "in-progress", "executing", "claimed"})
+DONE_STATES = frozenset({"done", "completed", "success", "succeeded"})
+FAILED_STATES = frozenset({"failed", "failure", "error"})
 
 
 def _task_key(value):
@@ -36,7 +43,48 @@ def _quick_summary(task):
             return cleaned, source
     return "No task summary, description, or title recorded.", "Not recorded"
 
-def summarize_graph(tasks, links, *, source_available=True, max_tasks=MAX_TASKS):
+def _timestamp(value):
+    """Return Unix seconds for a recorded value, or None for unparseable data."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+        if 0 < number < 32503680000:
+            return number
+    except (TypeError, ValueError, OverflowError):
+        pass
+    if isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.timestamp()
+        except (ValueError, OverflowError):
+            return None
+    return None
+
+
+def task_activity(task, *, now=None):
+    """Classify recorded state, not inferred activity or unobserved handoffs."""
+    state = str(task.get("status") or "").strip().casefold()
+    if state in RUNNING_STATES:
+        return "active", "Recorded running-state task; not a verified live process"
+    if state in FAILED_STATES:
+        return "failed", "Recorded failure status"
+    if state in DONE_STATES:
+        stamp = _timestamp(task.get("completed_at"))
+        source = "completed_at"
+        if stamp is None:
+            stamp = _timestamp(task.get("updated_at"))
+            source = "updated_at"
+        current = time.time() if now is None else now
+        if stamp is not None and 0 <= current - stamp <= RECENT_SECONDS:
+            return "recent", "Completed task with recent " + source + " timestamp"
+        return "historical", "Recorded completed task (not recently timestamped)"
+    return "historical", "No current execution inferred from recorded status"
+
+
+def summarize_graph(tasks, links, *, source_available=True, max_tasks=MAX_TASKS, now=None):
     """Use recorded assignment and task_links only; never infer agent handoffs."""
     if not isinstance(max_tasks, int) or isinstance(max_tasks, bool) or not 1 <= max_tasks <= MAX_TASKS:
         raise ValueError("Unsupported graph task limit")
@@ -81,7 +129,9 @@ def summarize_graph(tasks, links, *, source_available=True, max_tasks=MAX_TASKS)
     edges = []
     for key, agent, task in selected:
         preview, preview_source = _quick_summary(task)
+        activity, activity_note = task_activity(task, now=now)
         nodes.append({
+            "activity": activity, "activity_note": activity_note,
             "id": "task:" + key, "kind": "task", "task_id": key,
             "label": str(task.get("title") or key)[:180], "agent": agent,
             "description": _task_body(task.get("body")),
@@ -90,6 +140,7 @@ def summarize_graph(tasks, links, *, source_available=True, max_tasks=MAX_TASKS)
             "status": str(task.get("status") or "unknown").lower().strip()[:48],
             "project": str(task.get("project") or task.get("project_id") or "")[:120],
             "updated_at": task.get("updated_at"), "created_at": task.get("created_at"),
+            "completed_at": task.get("completed_at"),
         })
         edges.append({"source": "agent:" + agent.lower(), "target": "task:" + key, "kind": "assignment", "label": "assigned to"})
 
@@ -122,6 +173,13 @@ def summarize_graph(tasks, links, *, source_available=True, max_tasks=MAX_TASKS)
         "source_status": "available" if source_available else "unavailable",
         "nodes": nodes,
         "edges": edges,
+        "activity_coverage": {
+            "active": sum(n.get("activity") == "active" for n in nodes),
+            "recent": sum(n.get("activity") == "recent" for n in nodes),
+            "failed": sum(n.get("activity") == "failed" for n in nodes),
+            "historical": sum(n.get("activity") == "historical" for n in nodes),
+            "scope": "Displayed tasks only. Running state is recorded, not proof of a live worker; recent means completed/updated within 15 minutes.",
+        },
         "coverage": {
             "loaded_task_rows": len(tasks), "loaded_link_rows": len(links),
             "task_query_cap": 5000, "link_query_cap": 5000,
@@ -138,6 +196,7 @@ def summarize_graph(tasks, links, *, source_available=True, max_tasks=MAX_TASKS)
             "assignment": "Agent-to-task edge comes from tasks.assignee.",
             "recorded_link": "Directed task-to-task edge comes from task_links. Its label is the stored link_type or unspecified.",
             "scope": "Up to 80 most recently returned roster-assigned tasks from a 5000-row read-only query; links are shown only if both tasks are visible.",
-            "note": "There are no inferred agent-to-agent handoffs, hidden reasoning, or knowledge/memory edges."
+            "note": "There are no inferred agent-to-agent handoffs, hidden reasoning, or knowledge/memory edges.",
+            "activity": "Active is a recorded running-state task, not confirmed liveness. Recent completion uses completed_at or updated_at as a fallback, within 15 minutes."
         }
     }
