@@ -1,8 +1,8 @@
 # Orbital — Development Handoff
 
-**Project:** Hermes Project 2 — Next Workflow / Orbital  
-**Checkpoint prepared:** 2026-12-25  
-**Current focus:** Phase 4.2 — Recorded Workflow Playback and UI polish  
+**Project:** Hermes Project 2 — Next Workflow / Orbital
+**Checkpoint prepared:** 2026-12-25
+**Current focus:** Phase 4.2 — Recorded Workflow Playback and UI polish
 **Status:** Working application and visuals demonstrated; final local regression run, Phase 4.2 commit, and remote push have **not yet been confirmed**.
 
 ## 1. What Orbital is
@@ -18,9 +18,9 @@ Orbital is a local-first, **read-only** observability dashboard for the Hermes f
 
 It uses a Python standard-library HTTP backend, local SQLite reads, and HTML/CSS/JavaScript/SVG dashboards. It does not control agents or write to their databases. Preserve the four-agent architecture, local-first operation, low overhead, and independent QA.
 
-**Local repository:** `C:\Users\rvanb\Projects\orbital`  
-**GitHub:** `https://github.com/Ulfvaldr/orbital`  
-**Typical development URL:** `http://127.0.0.1:8767/` (port 8766 was previously served by an outdated process).  
+**Local repository:** `C:\Users\rvanb\Projects\orbital`
+**GitHub:** `https://github.com/Ulfvaldr/orbital`
+**Typical development URL:** `http://127.0.0.1:8767/` (port 8766 was previously served by an outdated process).
 **Server start:** `python server.py --port 8767` from the repository directory.
 
 ## 2. Main screens and data sources
