@@ -8,6 +8,7 @@ import sqlite3
 from usage import usage_payload
 from operations import summarize_operations
 from graph import summarize_graph
+from playback import summarize_playback
 import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -186,6 +187,9 @@ def model():
 
 def payload(path, period="all", operations_days=14):
     fleet = model()
+    if path == "/api/graph/events":
+        graph_data = summarize_graph(rows("tasks"), rows("task_links"), source_available=os.path.isfile(db_path()))
+        return summarize_playback(rows("task_events"), graph_data, source_available=os.path.isfile(db_path()))
     if path == "/api/graph":
         return summarize_graph(rows("tasks"), rows("task_links"), source_available=os.path.isfile(db_path()))
     if path == "/api/operations":
